@@ -11,6 +11,7 @@ type Props = {
   data: OperationsData
   onClose: () => void
   onSaved: () => Promise<void>
+  onNotice: (message: string) => void
   driver?: Driver
   vehicle?: Vehicle
   route?: Route
@@ -31,7 +32,7 @@ const titles: Record<Kind, string> = {
   trip: 'viaje',
 }
 
-export function OperationDialog({ kind, data, onClose, onSaved, driver, vehicle, route, trip, initialRouteId }: Props) {
+export function OperationDialog({ kind, data, onClose, onSaved, onNotice, driver, vehicle, route, trip, initialRouteId }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -63,6 +64,8 @@ export function OperationDialog({ kind, data, onClose, onSaved, driver, vehicle,
           createAccess: !driver && createAccess,
         })
         generatedPassword = result?.temporaryPassword ?? ''
+        if (result?.notificationStatus === 'sent') onNotice('Alta guardada y correo de bienvenida enviado.')
+        if (result?.notificationStatus === 'failed') onNotice('Alta guardada, pero no se pudo enviar el correo de bienvenida. Verifica la configuración de Resend.')
       } else if (kind === 'vehicle') {
         const rawBattery = value('battery')
         await saveVehicle({
@@ -86,7 +89,7 @@ export function OperationDialog({ kind, data, onClose, onSaved, driver, vehicle,
           waypoints: route?.waypoints ?? [],
         })
       } else {
-        await saveTrip({
+        const result = await saveTrip({
           id: trip?.id,
           routeId: value('routeId'),
           driverId: value('driverId') || null,
@@ -94,6 +97,9 @@ export function OperationDialog({ kind, data, onClose, onSaved, driver, vehicle,
           status: value('status'),
           scheduledAt: value('scheduledAt') || null,
         })
+        if (result.notificationStatus === 'sent') onNotice('Viaje guardado y correo de asignación enviado.')
+        if (result.notificationStatus === 'failed') onNotice('Viaje guardado, pero no se pudo enviar el correo de asignación. Verifica la configuración de Resend.')
+        if (result.notificationStatus === 'unavailable') onNotice('Viaje guardado, pero el conductor seleccionado no tiene un correo registrado.')
       }
       await onSaved()
       if (generatedPassword) {
@@ -150,7 +156,7 @@ export function OperationDialog({ kind, data, onClose, onSaved, driver, vehicle,
           </div>
           {driver?.authUserId && <p className="form-hint">El correo de acceso no se puede cambiar desde este formulario.</p>}
           {!driver && <label className="driver-access-toggle"><input type="checkbox" checked={createAccess} onChange={(event) => setCreateAccess(event.target.checked)} /><span><strong>Crear acceso para el conductor</strong><small>Se generará una clave temporal para su primer ingreso.</small></span></label>}
-          {createAccess && !driver && <p className="form-hint">Se requiere un correo electrónico. No se enviará un correo: tendrás que compartir la clave temporal de forma privada.</p>}
+          {createAccess && !driver && <p className="form-hint">Se requiere un correo electrónico. Se enviará un aviso de bienvenida; comparte la clave temporal por un canal privado.</p>}
           <div className="form-pair">
             <label className="field-label" htmlFor="driver-license">Licencia<input id="driver-license" name="license" maxLength={60} defaultValue={driver?.license ?? ''} /></label>
             <label className="field-label" htmlFor="driver-status">Disponibilidad<select id="driver-status" name="status" defaultValue={driver?.status ?? 'available'}><option value="available">Disponible</option><option value="on-route">En recorrido</option><option value="off-duty">Fuera de turno</option></select></label>

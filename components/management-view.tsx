@@ -28,7 +28,7 @@ export function ManagementView({ type, data, onCreate, onEdit }: Props) {
 
   return <div className="dashboard-content inner-view">
     <div className="welcome-row">
-      <div><p className="eyebrow">GESTIÓN OPERATIVA</p><h2>{title}</h2><p className="muted">{isDriver ? 'Administra disponibilidad y datos del equipo.' : 'Mantén actualizados los datos y el estado de tus unidades.'}</p></div>
+      <div><p className="eyebrow">GESTIÓN OPERATIVA</p><h2>{title}</h2><p className="muted">{isDriver ? 'Administra disponibilidad y datos del equipo. Al dar de alta un conductor con correo, recibirá un aviso de bienvenida.' : 'Mantén actualizados los datos y el estado de tus unidades.'}</p></div>
       <button className="button button-primary" type="button" onClick={onCreate}><Plus aria-hidden="true" />{isDriver ? 'Agregar conductor' : 'Agregar vehículo'}</button>
     </div>
     {records.length === 0

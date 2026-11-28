@@ -235,7 +235,7 @@ export function EcoRouteApp({ initialData, user }: { initialData: OperationsData
       </main>
       {notice && <div className="status-toast" role="status"><span>{notice}</span><button type="button" onClick={() => setNotice('')} aria-label="Cerrar notificación"><X aria-hidden="true" /></button></div>}
     </div>
-    {dialog && <OperationDialog key={`${dialog.kind}-${dialog.record && 'id' in dialog.record ? dialog.record.id : 'new'}`} kind={dialog.kind} data={data} onClose={() => setDialog(null)} onSaved={refreshData} initialRouteId={dialog.initialRouteId} {...dialogProps} />}
+    {dialog && <OperationDialog key={`${dialog.kind}-${dialog.record && 'id' in dialog.record ? dialog.record.id : 'new'}`} kind={dialog.kind} data={data} onClose={() => setDialog(null)} onSaved={refreshData} onNotice={setNotice} initialRouteId={dialog.initialRouteId} {...dialogProps} />}
     {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
   </div>
 }

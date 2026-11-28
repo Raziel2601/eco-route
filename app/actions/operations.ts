@@ -3,6 +3,7 @@
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { drivers, routes, trips, user, vehicles, type RouteWaypoint } from '@/lib/db/schema'
+import { sendDispatchEmail } from '@/lib/mailer'
 import { getOperationsForUser } from '@/lib/operations-data'
 import type { DriverInput, RouteInput, TripInput, VehicleInput } from '@/lib/operations-types'
 import { and, eq } from 'drizzle-orm'
@@ -13,6 +14,18 @@ import { randomBytes, randomUUID } from 'node:crypto'
 const driverStatuses = ['available', 'on-route', 'off-duty'] as const
 const vehicleStatuses = ['available', 'on-route', 'maintenance'] as const
 const tripStatuses = ['planned', 'in_progress', 'paused', 'completed'] as const
+
+type NotificationStatus = 'sent' | 'failed' | 'unavailable'
+
+async function sendDispatchNotification(params: Parameters<typeof sendDispatchEmail>[0]): Promise<NotificationStatus> {
+  try {
+    await sendDispatchEmail(params)
+    return 'sent'
+  } catch (error) {
+    console.error('Failed to send dispatch email', error)
+    return 'failed'
+  }
+}
 
 async function getUserId() {
   const session = await auth.api.getSession({ headers: await headers() })
@@ -96,7 +109,15 @@ export async function saveDriver(input: DriverInput & { createAccess?: boolean }
   if (!input.createAccess) {
     await db.insert(drivers).values({ id: randomUUID(), userId, ...values })
     revalidatePath('/')
-    return null
+    const notificationStatus = values.email
+      ? await sendDispatchNotification({
+          to: values.email,
+          driverName: values.name,
+          type: 'ALTA_FLOTILLA',
+          unit: 'Sin unidad asignada',
+        })
+      : null
+    return { notificationStatus }
   }
 
   if (!values.email) throw new Error('A driver email is required to create sign-in access')
@@ -124,7 +145,15 @@ export async function saveDriver(input: DriverInput & { createAccess?: boolean }
     throw new Error('Could not create driver account')
   }
   revalidatePath('/')
-  return { temporaryPassword }
+  const notificationStatus = values.email
+    ? await sendDispatchNotification({
+        to: values.email,
+        driverName: values.name,
+        type: 'ALTA_FLOTILLA',
+        unit: 'Sin unidad asignada',
+      })
+    : null
+  return { temporaryPassword, notificationStatus }
 }
 
 export async function saveVehicle(input: VehicleInput) {
@@ -183,6 +212,13 @@ export async function saveTrip(input: TripInput) {
   if (scheduledAt && Number.isNaN(scheduledAt.getTime())) throw new Error('Invalid scheduled date')
   const progress = status === 'completed' ? 100 : status === 'in_progress' || status === 'paused' ? 50 : 0
   const values = { routeId, driverId, vehicleId, status, scheduledAt, progress }
+  const [existingTrip] = input.id
+    ? await db.select({ routeId: trips.routeId, driverId: trips.driverId, vehicleId: trips.vehicleId })
+        .from(trips)
+        .where(and(eq(trips.id, safeId(input.id)), eq(trips.userId, userId)))
+        .limit(1)
+    : []
+  if (input.id && !existingTrip) throw new Error('Record not found')
   if (input.id) {
     const id = safeId(input.id)
     const [updated] = await db.update(trips).set(values).where(and(eq(trips.id, id), eq(trips.userId, userId))).returning({ id: trips.id })
@@ -191,6 +227,40 @@ export async function saveTrip(input: TripInput) {
     await db.insert(trips).values({ id: randomUUID(), userId, ...values })
   }
   revalidatePath('/')
+
+  const assignmentChanged = !existingTrip ||
+    existingTrip.driverId !== driverId ||
+    existingTrip.routeId !== routeId ||
+    existingTrip.vehicleId !== vehicleId
+  let notificationStatus: NotificationStatus | null = null
+  if (driverId && assignmentChanged) {
+    const [assignedDriver] = await db.select({ name: drivers.name, email: drivers.email })
+      .from(drivers)
+      .where(and(eq(drivers.id, driverId), eq(drivers.userId, userId)))
+      .limit(1)
+    if (!assignedDriver?.email) {
+      notificationStatus = 'unavailable'
+    } else {
+      const [assignedRoute] = await db.select({ name: routes.name })
+        .from(routes)
+        .where(and(eq(routes.id, routeId), eq(routes.userId, userId)))
+        .limit(1)
+      const [assignedVehicle] = vehicleId
+        ? await db.select({ code: vehicles.code, name: vehicles.name })
+            .from(vehicles)
+            .where(and(eq(vehicles.id, vehicleId), eq(vehicles.userId, userId)))
+            .limit(1)
+        : []
+      notificationStatus = await sendDispatchNotification({
+        to: assignedDriver.email,
+        driverName: assignedDriver.name,
+        type: 'ASIGNACION_VIAJE',
+        unit: assignedVehicle ? `${assignedVehicle.code} · ${assignedVehicle.name}` : 'Sin unidad asignada',
+        route: assignedRoute?.name ?? 'Ruta asignada',
+      })
+    }
+  }
+  return { notificationStatus }
 }
 
 export async function updateTripStatus(idValue: string, statusValue: string) {
