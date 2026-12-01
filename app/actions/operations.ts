@@ -100,10 +100,24 @@ export async function saveDriver(input: DriverInput & { createAccess?: boolean }
     const id = safeId(input.id)
     const [existing] = await db.select().from(drivers).where(and(eq(drivers.id, id), eq(drivers.userId, userId))).limit(1)
     if (!existing) throw new Error('Record not found')
-    if (existing.authUserId && values.email !== existing.email) throw new Error('Driver login email cannot be changed here')
-    await db.update(drivers).set(values).where(and(eq(drivers.id, id), eq(drivers.userId, userId)))
+    const emailUpdated = Boolean(existing.authUserId && values.email !== existing.email)
+    if (existing.authUserId && !values.email) throw new Error('A driver email is required for sign-in access')
+    if (existing.authUserId && emailUpdated) {
+      const [emailOwner] = await db.select({ id: user.id }).from(user).where(eq(user.email, values.email!)).limit(1)
+      if (emailOwner && emailOwner.id !== existing.authUserId) throw new Error('This email is already used by another account')
+      await db.transaction(async (tx) => {
+        const [updatedUser] = await tx.update(user)
+          .set({ name: values.name, email: values.email! })
+          .where(eq(user.id, existing.authUserId!))
+          .returning({ id: user.id })
+        if (!updatedUser) throw new Error('Driver account not found')
+        await tx.update(drivers).set(values).where(and(eq(drivers.id, id), eq(drivers.userId, userId)))
+      })
+    } else {
+      await db.update(drivers).set(values).where(and(eq(drivers.id, id), eq(drivers.userId, userId)))
+    }
     revalidatePath('/')
-    return null
+    return { emailUpdated }
   }
 
   if (!input.createAccess) {
@@ -151,6 +165,7 @@ export async function saveDriver(input: DriverInput & { createAccess?: boolean }
         driverName: values.name,
         type: 'ALTA_FLOTILLA',
         unit: 'Sin unidad asignada',
+        temporaryPassword,
       })
     : null
   return { temporaryPassword, notificationStatus }

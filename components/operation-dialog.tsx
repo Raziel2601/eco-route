@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { KeyRound, X } from 'lucide-react'
+import { KeyRound, Mail, Route as RouteIcon, Truck, UserRound, X } from 'lucide-react'
 import { deleteRecord, saveDriver, saveRoute, saveTrip, saveVehicle } from '@/app/actions/operations'
 import type { Driver, OperationsData, Route, Trip, Vehicle } from '@/lib/operations-types'
 
@@ -37,6 +37,7 @@ export function OperationDialog({ kind, data, onClose, onSaved, onNotice, driver
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [temporaryPassword, setTemporaryPassword] = useState('')
+  const [temporaryPasswordEmailStatus, setTemporaryPasswordEmailStatus] = useState<'sent' | 'failed' | null>(null)
   const [copied, setCopied] = useState(false)
   const [createAccess, setCreateAccess] = useState(kind === 'driver' && !driver)
   const editing = Boolean(driver || vehicle || route || trip)
@@ -64,8 +65,10 @@ export function OperationDialog({ kind, data, onClose, onSaved, onNotice, driver
           createAccess: !driver && createAccess,
         })
         generatedPassword = result?.temporaryPassword ?? ''
-        if (result?.notificationStatus === 'sent') onNotice('Alta guardada y correo de bienvenida enviado.')
-        if (result?.notificationStatus === 'failed') onNotice('Alta guardada, pero no se pudo enviar el correo de bienvenida. Verifica la configuración de Resend.')
+        if (result?.temporaryPassword) setTemporaryPasswordEmailStatus(result.notificationStatus === 'sent' ? 'sent' : 'failed')
+        if (result?.emailUpdated) onNotice('Correo de contacto y de inicio de sesión actualizado.')
+        if (result?.notificationStatus === 'sent') onNotice(`Alta guardada y correo de bienvenida${result.temporaryPassword ? ' con clave temporal' : ''} enviado.`)
+        if (result?.notificationStatus === 'failed') onNotice(`Alta guardada, pero no se pudo enviar el correo${result.temporaryPassword ? ' con la clave temporal' : ' de bienvenida'}. ${result.temporaryPassword ? 'Compártela por un canal seguro.' : 'Verifica la configuración de Resend.'}`)
       } else if (kind === 'vehicle') {
         const rawBattery = value('battery')
         await saveVehicle({
@@ -130,20 +133,30 @@ export function OperationDialog({ kind, data, onClose, onSaved, onNotice, driver
   }
 
   const currentRoute = route ?? data.routes.find((item) => item.id === initialRouteId) ?? data.routes[0]
+  const DialogIcon = kind === 'driver' ? UserRound : kind === 'vehicle' ? Truck : kind === 'route' ? RouteIcon : Mail
+  const dialogDescription = kind === 'driver'
+    ? 'Datos del conductor, contacto y acceso a la plataforma.'
+    : kind === 'vehicle'
+      ? 'Información y disponibilidad de la unidad.'
+      : kind === 'route'
+        ? 'Configura los puntos de origen, destino y recorrido.'
+        : 'Asigna conductor, vehículo y horario del servicio.'
 
   return (
     <dialog ref={dialogRef} className="operation-dialog" aria-labelledby="operation-dialog-title" onCancel={(event) => { event.preventDefault(); onClose() }}>
       <div className="dialog-heading">
+        <span className="dialog-icon"><DialogIcon aria-hidden="true" /></span>
         <div>
           <p className="eyebrow">GESTIÓN OPERATIVA</p>
           <h2 id="operation-dialog-title">{editing ? 'Editar' : 'Agregar'} {titles[kind]}</h2>
+          <p className="dialog-description">{dialogDescription}</p>
         </div>
         <button className="icon-button" type="button" onClick={onClose} aria-label="Cerrar formulario"><X aria-hidden="true" /></button>
       </div>
       {temporaryPassword ? <div className="temporary-credential" role="status">
         <span className="credential-icon"><KeyRound aria-hidden="true" /></span>
         <h3>Acceso creado</h3>
-        <p>Comparte esta clave temporal con el conductor por un canal privado. Solo se muestra ahora; al ingresar, deberá crear su propia contraseña.</p>
+        <p>{temporaryPasswordEmailStatus === 'sent' ? 'La clave temporal también se envió al correo del conductor.' : 'No se pudo enviar la clave temporal por correo; compártela por un canal seguro.'} Solo se muestra ahora y deberá cambiarla al iniciar sesión.</p>
         <label className="field-label" htmlFor="temporary-driver-password">Clave temporal<input id="temporary-driver-password" readOnly value={temporaryPassword} onFocus={(event) => event.currentTarget.select()} /></label>
         <button className="button button-secondary" type="button" onClick={async () => { try { await navigator.clipboard.writeText(temporaryPassword); setCopied(true) } catch { setCopied(false) } }}>{copied ? 'Copiada' : 'Copiar clave'}</button>
         <button className="button button-primary" type="button" onClick={onClose}>Listo</button>
@@ -151,12 +164,12 @@ export function OperationDialog({ kind, data, onClose, onSaved, onNotice, driver
         {kind === 'driver' && <>
           <label className="field-label" htmlFor="driver-name">Nombre<input id="driver-name" name="name" required maxLength={120} defaultValue={driver?.name ?? ''} autoFocus /></label>
           <div className="form-pair">
-            <label className="field-label" htmlFor="driver-email">Correo<input id="driver-email" name="email" type="email" maxLength={254} required={!driver && createAccess} readOnly={Boolean(driver?.authUserId)} defaultValue={driver?.email ?? ''} /></label>
+            <label className="field-label" htmlFor="driver-email">Correo electrónico<input id="driver-email" name="email" type="email" maxLength={254} required={!driver && createAccess} defaultValue={driver?.email ?? ''} autoComplete="email" /></label>
             <label className="field-label" htmlFor="driver-phone">Teléfono<input id="driver-phone" name="phone" type="tel" maxLength={40} defaultValue={driver?.phone ?? ''} /></label>
           </div>
-          {driver?.authUserId && <p className="form-hint">El correo de acceso no se puede cambiar desde este formulario.</p>}
+          {driver?.authUserId && <p className="form-hint">Al guardar, este correo también será el nuevo usuario de inicio de sesión del conductor.</p>}
           {!driver && <label className="driver-access-toggle"><input type="checkbox" checked={createAccess} onChange={(event) => setCreateAccess(event.target.checked)} /><span><strong>Crear acceso para el conductor</strong><small>Se generará una clave temporal para su primer ingreso.</small></span></label>}
-          {createAccess && !driver && <p className="form-hint">Se requiere un correo electrónico. Se enviará un aviso de bienvenida; comparte la clave temporal por un canal privado.</p>}
+          {createAccess && !driver && <p className="form-hint">Se requiere un correo electrónico. Se enviarán el aviso de bienvenida y la clave temporal; el conductor deberá cambiarla al iniciar sesión.</p>}
           <div className="form-pair">
             <label className="field-label" htmlFor="driver-license">Licencia<input id="driver-license" name="license" maxLength={60} defaultValue={driver?.license ?? ''} /></label>
             <label className="field-label" htmlFor="driver-status">Disponibilidad<select id="driver-status" name="status" defaultValue={driver?.status ?? 'available'}><option value="available">Disponible</option><option value="on-route">En recorrido</option><option value="off-duty">Fuera de turno</option></select></label>
