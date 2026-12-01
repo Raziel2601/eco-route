@@ -135,6 +135,9 @@ export async function saveDriver(input: DriverInput & { createAccess?: boolean }
   }
 
   if (!values.email) throw new Error('A driver email is required to create sign-in access')
+  const [emailOwner] = await db.select({ id: user.id }).from(user).where(eq(user.email, values.email)).limit(1)
+  if (emailOwner) return { error: 'email-already-registered' as const }
+
   const temporaryPassword = randomBytes(18).toString('base64url')
   const requestHeaders = await headers()
   let authUserId: string | undefined
@@ -148,7 +151,7 @@ export async function saveDriver(input: DriverInput & { createAccess?: boolean }
       await tx.insert(drivers).values({ id: randomUUID(), userId, authUserId, ...values })
       await tx.update(user).set({ mustChangePassword: true }).where(eq(user.id, authUserId!))
     })
-  } catch {
+  } catch (error) {
     if (authUserId) {
       try {
         await auth.api.removeUser({ headers: requestHeaders, body: { userId: authUserId } })
@@ -156,6 +159,7 @@ export async function saveDriver(input: DriverInput & { createAccess?: boolean }
         throw new Error('Could not finish driver account creation')
       }
     }
+    console.error('Failed to create driver account', error)
     throw new Error('Could not create driver account')
   }
   revalidatePath('/')

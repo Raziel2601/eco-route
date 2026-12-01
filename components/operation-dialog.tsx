@@ -64,6 +64,10 @@ export function OperationDialog({ kind, data, onClose, onSaved, onNotice, driver
           status: value('status'),
           createAccess: !driver && createAccess,
         })
+        if ('error' in result && result.error === 'email-already-registered') {
+          setError('Ese correo ya pertenece a una cuenta. Edita al conductor existente o usa otro correo.')
+          return
+        }
         generatedPassword = result?.temporaryPassword ?? ''
         if (result?.temporaryPassword) setTemporaryPasswordEmailStatus(result.notificationStatus === 'sent' ? 'sent' : 'failed')
         if (result?.emailUpdated) onNotice('Correo de contacto y de inicio de sesión actualizado.')
