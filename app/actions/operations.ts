@@ -116,13 +116,11 @@ export async function saveDriver(input: DriverInput & { createAccess?: boolean }
     } else {
       await db.update(drivers).set(values).where(and(eq(drivers.id, id), eq(drivers.userId, userId)))
     }
-    revalidatePath('/')
     return { emailUpdated }
   }
 
   if (!input.createAccess) {
     await db.insert(drivers).values({ id: randomUUID(), userId, ...values })
-    revalidatePath('/')
     const notificationStatus = values.email
       ? await sendDispatchNotification({
           to: values.email,
@@ -162,7 +160,6 @@ export async function saveDriver(input: DriverInput & { createAccess?: boolean }
     console.error('Failed to create driver account', error)
     throw new Error('Could not create driver account')
   }
-  revalidatePath('/')
   const notificationStatus = values.email
     ? await sendDispatchNotification({
         to: values.email,

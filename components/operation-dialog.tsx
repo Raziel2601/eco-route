@@ -108,14 +108,17 @@ export function OperationDialog({ kind, data, onClose, onSaved, onNotice, driver
         if (result.notificationStatus === 'failed') onNotice('Viaje guardado, pero no se pudo enviar el correo de asignación. Verifica la configuración de Resend.')
         if (result.notificationStatus === 'unavailable') onNotice('Viaje guardado, pero el conductor seleccionado no tiene un correo registrado.')
       }
-      await onSaved()
       if (generatedPassword) {
         setTemporaryPassword(generatedPassword)
+        await onSaved()
         return
       }
+      await onSaved()
       onClose()
     } catch {
-      setError('No se pudo guardar. Revisa los datos e inténtalo de nuevo.')
+      setError(generatedPassword
+        ? 'El acceso se creó, pero no se pudo actualizar la lista. Recarga la página.'
+        : 'No se pudo guardar. Revisa los datos e inténtalo de nuevo.')
     } finally {
       setSaving(false)
     }
@@ -161,6 +164,7 @@ export function OperationDialog({ kind, data, onClose, onSaved, onNotice, driver
         <span className="credential-icon"><KeyRound aria-hidden="true" /></span>
         <h3>Acceso creado</h3>
         <p>{temporaryPasswordEmailStatus === 'sent' ? 'La clave temporal también se envió al correo del conductor.' : 'No se pudo enviar la clave temporal por correo; compártela por un canal seguro.'} Solo se muestra ahora y deberá cambiarla al iniciar sesión.</p>
+        {error && <p className="auth-error" role="alert">{error}</p>}
         <label className="field-label" htmlFor="temporary-driver-password">Clave temporal<input id="temporary-driver-password" readOnly value={temporaryPassword} onFocus={(event) => event.currentTarget.select()} /></label>
         <button className="button button-secondary" type="button" onClick={async () => { try { await navigator.clipboard.writeText(temporaryPassword); setCopied(true) } catch { setCopied(false) } }}>{copied ? 'Copiada' : 'Copiar clave'}</button>
         <button className="button button-primary" type="button" onClick={onClose}>Listo</button>
