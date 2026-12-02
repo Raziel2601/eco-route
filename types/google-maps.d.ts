@@ -48,7 +48,7 @@ declare namespace google.maps {
   }
 
   namespace routes {
-    type Intermediate = { location: { latLng: { latitude: number; longitude: number } } }
+    type Intermediate = { location: LatLngLiteral }
     type ComputeRoutesRequest = {
       origin: LatLngLiteral
       destination: LatLngLiteral

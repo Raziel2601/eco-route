@@ -152,7 +152,7 @@ export function DriverNavigationMap({ trip, navigating }: { trip: DriverTrip; na
       origin,
       destination: { lat: trip.endLat, lng: trip.endLng },
       intermediates: trip.waypoints.map((point) => ({
-        location: { latLng: { latitude: point.lat, longitude: point.lng } },
+        location: { lat: point.lat, lng: point.lng },
       })),
       travelMode: 'DRIVING',
       fields: ['path', 'legs', 'durationMillis', 'distanceMeters'],
