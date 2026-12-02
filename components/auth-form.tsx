@@ -17,7 +17,7 @@ export function AuthForm() {
     setError(null)
     setLoading(true)
     try {
-      const result = await authClient.signIn.email({ email: email.trim(), password })
+      const result = await authClient.signIn.email({ email: email.trim(), password, rememberMe: false })
       if (result.error) {
         setError('No pudimos completar el acceso. Revisa tus datos e inténtalo de nuevo.')
         return

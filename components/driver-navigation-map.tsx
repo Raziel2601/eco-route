@@ -28,8 +28,11 @@ export function DriverNavigationMap({ trip, navigating }: { trip: DriverTrip; na
   const routeMarkersRef = useRef<google.maps.Marker[]>([])
   const polylinesRef = useRef<google.maps.Polyline[]>([])
   const lastRouteOriginRef = useRef<Point | null>(null)
+  const lastRouteRefreshAtRef = useRef(0)
+  const locationRef = useRef<Point | null>(null)
+  const gpsZoomSetRef = useRef(false)
+  const nextWaypointIndexRef = useRef(0)
   const routeSignatureRef = useRef('')
-  const gpsRouteUpdatedRef = useRef(false)
   const requestIdRef = useRef(0)
   const watchIdRef = useRef<number | null>(null)
   const [api, setApi] = useState<NavigationApi | null>(null)
@@ -59,6 +62,12 @@ export function DriverNavigationMap({ trip, navigating }: { trip: DriverTrip; na
     watchIdRef.current = navigator.geolocation.watchPosition(
       (position) => {
         const next = { lat: position.coords.latitude, lng: position.coords.longitude }
+        locationRef.current = next
+        while (nextWaypointIndexRef.current < trip.waypoints.length) {
+          const nextWaypoint = trip.waypoints[nextWaypointIndexRef.current]
+          if (distanceMeters(next, nextWaypoint) > 90) break
+          nextWaypointIndexRef.current += 1
+        }
         setLocation(next)
         setLocationRetryable(false)
         setLocationMessage('Ubicación GPS activa. Mantén esta pantalla abierta durante el recorrido.')
@@ -68,7 +77,10 @@ export function DriverNavigationMap({ trip, navigating }: { trip: DriverTrip; na
             positionMarkerRef.current.setMap(apiRef.current.map)
           }
           apiRef.current.map.panTo(next)
-          apiRef.current.map.setZoom(16)
+          if (!gpsZoomSetRef.current) {
+            apiRef.current.map.setZoom(16)
+            gpsZoomSetRef.current = true
+          }
         }
       },
       (error) => {
@@ -103,7 +115,8 @@ export function DriverNavigationMap({ trip, navigating }: { trip: DriverTrip; na
         apiRef.current = { map, Route }
         setApi({ map, Route })
         setMapError('')
-        positionMarkerRef.current = new Marker({ map: null, position: { lat: trip.startLat, lng: trip.startLng }, title: 'Tu ubicación', label: 'Tú' })
+        const initialPosition = locationRef.current ?? { lat: trip.startLat, lng: trip.startLng }
+        positionMarkerRef.current = new Marker({ map: locationRef.current ? map : null, position: initialPosition, title: 'Tu ubicación', label: 'Tú' })
       })
       .catch((cause: unknown) => {
         if (active) setMapError(cause instanceof Error ? cause.message : 'No se pudo cargar Google Maps.')
@@ -155,22 +168,26 @@ export function DriverNavigationMap({ trip, navigating }: { trip: DriverTrip; na
     if (routeSignatureRef.current !== routeSignature) {
       routeSignatureRef.current = routeSignature
       lastRouteOriginRef.current = null
-      gpsRouteUpdatedRef.current = false
+      lastRouteRefreshAtRef.current = 0
+      nextWaypointIndexRef.current = 0
     }
     const origin = location ?? { lat: trip.startLat, lng: trip.startLng }
     const previousOrigin = lastRouteOriginRef.current
     if (previousOrigin) {
-      if (!navigating || !location || gpsRouteUpdatedRef.current || distanceMeters(previousOrigin, origin) < 300) return
-      gpsRouteUpdatedRef.current = true
+      if (!navigating || !location) return
+      const movedMeters = distanceMeters(previousOrigin, origin)
+      const elapsedMs = Date.now() - lastRouteRefreshAtRef.current
+      if (movedMeters < 300 || elapsedMs < 45000) return
     }
 
     lastRouteOriginRef.current = origin
+    if (navigating && location) lastRouteRefreshAtRef.current = Date.now()
     const requestId = ++requestIdRef.current
     setRouteLoading(true)
     api.Route.computeRoutes({
       origin,
       destination: { lat: trip.endLat, lng: trip.endLng },
-      intermediates: trip.waypoints.map((point) => ({
+      intermediates: trip.waypoints.slice(navigating && location ? nextWaypointIndexRef.current : 0).map((point) => ({
         location: { lat: point.lat, lng: point.lng },
       })),
       travelMode: 'DRIVING',
