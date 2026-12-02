@@ -81,4 +81,5 @@ declare namespace google.maps {
 
 interface Window {
   google?: { maps: { importLibrary?: typeof google.maps.importLibrary } }
+  __ecoRouteGoogleMapsReady?: () => void
 }
