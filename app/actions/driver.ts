@@ -3,7 +3,7 @@
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { drivers, trips, user } from '@/lib/db/schema'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { headers } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 
@@ -33,11 +33,21 @@ export async function updateAssignedTripStatus(tripIdValue: string, statusValue:
     .limit(1)
   if (!driver) throw new Error('Driver profile not found')
 
+  const allowedPreviousStatuses: Array<'planned' | 'in_progress' | 'paused'> = statusValue === 'in_progress'
+    ? ['planned', 'paused']
+    : statusValue === 'paused'
+      ? ['in_progress']
+      : ['in_progress', 'paused']
   const progress = statusValue === 'completed' ? 100 : statusValue === 'in_progress' || statusValue === 'paused' ? 50 : 0
   const [updated] = await db
     .update(trips)
     .set({ status: statusValue, progress })
-    .where(and(eq(trips.id, tripId), eq(trips.driverId, driver.id), eq(trips.userId, driver.userId)))
+    .where(and(
+      eq(trips.id, tripId),
+      eq(trips.driverId, driver.id),
+      eq(trips.userId, driver.userId),
+      inArray(trips.status, allowedPreviousStatuses),
+    ))
     .returning({ id: trips.id })
   if (!updated) throw new Error('Trip not found')
   revalidatePath('/')
