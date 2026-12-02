@@ -31,13 +31,58 @@ export function DriverNavigationMap({ trip, navigating }: { trip: DriverTrip; na
   const routeSignatureRef = useRef('')
   const gpsRouteUpdatedRef = useRef(false)
   const requestIdRef = useRef(0)
+  const watchIdRef = useRef<number | null>(null)
   const [api, setApi] = useState<NavigationApi | null>(null)
   const [location, setLocation] = useState<Point | null>(null)
   const [locationMessage, setLocationMessage] = useState('')
+  const [locationRetryable, setLocationRetryable] = useState(false)
   const [mapError, setMapError] = useState('')
   const [instruction, setInstruction] = useState('')
   const [routeSummary, setRouteSummary] = useState('')
   const [routeLoading, setRouteLoading] = useState(false)
+
+  function stopLocationWatch() {
+    if (watchIdRef.current === null || !navigator.geolocation) return
+    navigator.geolocation.clearWatch(watchIdRef.current)
+    watchIdRef.current = null
+  }
+
+  function startLocationWatch() {
+    if (!navigator.geolocation) {
+      setLocationMessage('Este navegador no permite obtener la ubicación GPS.')
+      setLocationRetryable(false)
+      return
+    }
+    stopLocationWatch()
+    setLocationRetryable(false)
+    setLocationMessage('Esperando permiso y señal GPS…')
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      (position) => {
+        const next = { lat: position.coords.latitude, lng: position.coords.longitude }
+        setLocation(next)
+        setLocationRetryable(false)
+        setLocationMessage('Ubicación GPS activa. Mantén esta pantalla abierta durante el recorrido.')
+        if (apiRef.current) {
+          if (positionMarkerRef.current) {
+            positionMarkerRef.current.setPosition(next)
+            positionMarkerRef.current.setMap(apiRef.current.map)
+          }
+          apiRef.current.map.panTo(next)
+          apiRef.current.map.setZoom(16)
+        }
+      },
+      (error) => {
+        const message = error.code === error.PERMISSION_DENIED
+          ? 'El navegador o el teléfono bloqueó el GPS. Permite la ubicación para este sitio y toca Reintentar GPS.'
+          : error.code === error.POSITION_UNAVAILABLE
+            ? 'El teléfono no pudo calcular tu ubicación. Activa la ubicación precisa y vuelve a intentarlo.'
+            : 'La señal GPS tardó demasiado. Comprueba la ubicación del dispositivo y vuelve a intentarlo.'
+        setLocationRetryable(true)
+        setLocationMessage(message)
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
+    )
+  }
 
   useEffect(() => {
     let active = true
@@ -91,6 +136,8 @@ export function DriverNavigationMap({ trip, navigating }: { trip: DriverTrip; na
 
   useEffect(() => {
     if (!navigating) {
+      stopLocationWatch()
+      setLocationRetryable(false)
       setLocationMessage(trip.status === 'completed'
         ? 'Viaje completado. El seguimiento GPS está desactivado.'
         : trip.status === 'paused'
@@ -98,37 +145,9 @@ export function DriverNavigationMap({ trip, navigating }: { trip: DriverTrip; na
           : 'Empezar el viaje habilitará el seguimiento GPS en este dispositivo.')
       return
     }
-    if (!navigator.geolocation) {
-      setLocationMessage('Este navegador no permite obtener la ubicación GPS.')
-      return
-    }
-    setLocationMessage('Esperando permiso y señal GPS…')
-    const watchId = navigator.geolocation.watchPosition(
-      (position) => {
-        const next = { lat: position.coords.latitude, lng: position.coords.longitude }
-        setLocation(next)
-        setLocationMessage('Ubicación GPS activa. Mantén esta pantalla abierta durante el recorrido.')
-        if (apiRef.current) {
-          if (positionMarkerRef.current) {
-            positionMarkerRef.current.setPosition(next)
-            positionMarkerRef.current.setMap(apiRef.current.map)
-          }
-          apiRef.current.map.panTo(next)
-          apiRef.current.map.setZoom(16)
-        }
-      },
-      (error) => {
-        const message = error.code === error.PERMISSION_DENIED
-          ? 'No se autorizó el GPS. Habilita el acceso a la ubicación en tu navegador para seguir el recorrido.'
-          : error.code === error.TIMEOUT
-            ? 'La señal GPS tardó demasiado. Comprueba la ubicación del dispositivo.'
-            : 'No se pudo obtener la ubicación actual.'
-        setLocationMessage(message)
-      },
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
-    )
-    return () => navigator.geolocation.clearWatch(watchId)
-  }, [api, navigating, trip.status])
+    startLocationWatch()
+    return stopLocationWatch
+  }, [navigating, trip.status])
 
   useEffect(() => {
     if (!api) return
@@ -195,7 +214,10 @@ export function DriverNavigationMap({ trip, navigating }: { trip: DriverTrip; na
 
   return <div className="driver-navigation-map">
     <div ref={elementRef} className="driver-navigation-map-canvas" />
-    {(locationMessage || mapError) && <p className={`driver-navigation-map-status ${mapError ? 'error' : ''}`} role={mapError ? 'alert' : 'status'}>{mapError || locationMessage}</p>}
+    {(locationMessage || mapError) && <div className={`driver-navigation-map-status ${mapError ? 'error' : ''}`} role={mapError || locationRetryable ? 'alert' : 'status'}>
+      <span>{mapError || locationMessage}</span>
+      {navigating && locationRetryable && <button className="driver-location-retry" type="button" onClick={startLocationWatch}><LocateFixed aria-hidden="true" />Reintentar GPS</button>}
+    </div>}
     {location && api && <button className="driver-map-locate" type="button" onClick={() => api.map.panTo(location)} aria-label="Centrar mapa en mi ubicación"><LocateFixed aria-hidden="true" /></button>}
     <div className="driver-navigation-instruction">
       <MapPin aria-hidden="true" />
