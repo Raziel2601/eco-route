@@ -1,11 +1,16 @@
 'use client'
 
+import dynamic from 'next/dynamic'
 import { useState } from 'react'
 import { MapPin, Pencil, Plus, Route as RouteIcon, X } from 'lucide-react'
 import { saveRoute } from '@/app/actions/operations'
 import type { OperationsData, Route, RouteWaypoint, Trip } from '@/lib/operations-types'
-import { RouteMap } from '@/components/route-map'
 import { TripsTable } from '@/components/trips-table'
+
+const RouteMap = dynamic(() => import('@/components/route-map').then((module) => module.RouteMap), {
+  ssr: false,
+  loading: () => <div className="map-loading" role="status">Cargando mapa…</div>,
+})
 
 type Props = {
   data: OperationsData
