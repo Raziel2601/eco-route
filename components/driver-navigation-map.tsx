@@ -82,7 +82,11 @@ export function DriverNavigationMap({ trip, navigating }: { trip: DriverTrip; na
       ...trip.waypoints.map((point, index) => new google.maps.Marker({ map: api.map, position: { lat: point.lat, lng: point.lng }, title: point.label || `Parada ${index + 1}`, label: `${index + 1}` })),
       new google.maps.Marker({ map: api.map, position: { lat: trip.endLat, lng: trip.endLng }, title: `Destino: ${trip.endAddress}`, label: 'D' }),
     ]
-    api.map.setZoom(14)
+    const bounds = new google.maps.LatLngBounds()
+    bounds.extend({ lat: trip.startLat, lng: trip.startLng })
+    trip.waypoints.forEach((point) => bounds.extend({ lat: point.lat, lng: point.lng }))
+    bounds.extend({ lat: trip.endLat, lng: trip.endLng })
+    api.map.fitBounds(bounds, 40)
   }, [api, trip.id, trip.endAddress, trip.endLat, trip.endLng, trip.startAddress, trip.startLat, trip.startLng, trip.waypoints])
 
   useEffect(() => {
