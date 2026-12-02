@@ -37,7 +37,7 @@ export function ManagementView({ type, data, onCreate, onEdit }: Props) {
           const details = isDriver ? driverStatus[record.status] ?? { label: record.status, tone: 'muted' } : vehicleStatus[record.status] ?? { label: record.status, tone: 'muted' }
           const headline = isDriver ? (record as Driver).name : (record as Vehicle).name
           const identifier = isDriver ? (record as Driver).license || (record as Driver).email || (record as Driver).phone || 'Sin datos adicionales' : `${(record as Vehicle).code} · ${(record as Vehicle).type}`
-          const meta = isDriver ? (record as Driver).email : (record as Vehicle).battery == null ? 'Nivel de batería no registrado' : `Batería ${(record as Vehicle).battery}%`
+          const meta = isDriver ? (record as Driver).email : (record as Vehicle).battery == null ? 'Carga de batería sin registrar' : `Carga de batería: ${(record as Vehicle).battery}%`
           return <article className="management-card" key={record.id}>
             <span className={`entity-avatar ${isDriver ? '' : 'vehicle-avatar'}`}>{isDriver ? <Users aria-hidden="true" /> : <Truck aria-hidden="true" />}</span>
             <div className="management-main"><strong>{headline}</strong><p>{identifier}</p><small>{meta || 'Sin correo registrado'}</small></div>

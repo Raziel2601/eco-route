@@ -67,11 +67,12 @@ export function DriverNavigationMap({ trip, navigating }: { trip: DriverTrip; na
     return () => {
       active = false
       requestIdRef.current += 1
+      apiRef.current = null
       positionMarkerRef.current?.setMap(null)
       routeMarkersRef.current.forEach((marker) => marker.setMap(null))
       polylinesRef.current.forEach((polyline) => polyline.setMap(null))
     }
-  }, [trip.startLat, trip.startLng])
+  }, [trip.id, trip.startLat, trip.startLng])
 
   useEffect(() => {
     if (!api) return
@@ -82,11 +83,15 @@ export function DriverNavigationMap({ trip, navigating }: { trip: DriverTrip; na
       new google.maps.Marker({ map: api.map, position: { lat: trip.endLat, lng: trip.endLng }, title: `Destino: ${trip.endAddress}`, label: 'D' }),
     ]
     api.map.setZoom(14)
-  }, [api, trip.endAddress, trip.endLat, trip.endLng, trip.startAddress, trip.startLat, trip.startLng, trip.waypoints])
+  }, [api, trip.id, trip.endAddress, trip.endLat, trip.endLng, trip.startAddress, trip.startLat, trip.startLng, trip.waypoints])
 
   useEffect(() => {
     if (!navigating) {
-      setLocationMessage('Inicia el viaje para habilitar el seguimiento GPS en este dispositivo.')
+      setLocationMessage(trip.status === 'completed'
+        ? 'Viaje completado. El seguimiento GPS está desactivado.'
+        : trip.status === 'paused'
+          ? 'Viaje en pausa. Reanuda el viaje para continuar el seguimiento GPS.'
+          : 'Empezar el viaje habilitará el seguimiento GPS en este dispositivo.')
       return
     }
     if (!navigator.geolocation) {
@@ -119,7 +124,7 @@ export function DriverNavigationMap({ trip, navigating }: { trip: DriverTrip; na
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
     )
     return () => navigator.geolocation.clearWatch(watchId)
-  }, [api, navigating])
+  }, [api, navigating, trip.status])
 
   useEffect(() => {
     if (!api) return
@@ -182,7 +187,7 @@ export function DriverNavigationMap({ trip, navigating }: { trip: DriverTrip; na
     }).finally(() => {
       if (requestId === requestIdRef.current) setRouteLoading(false)
     })
-  }, [api, location, navigating, trip.endLat, trip.endLng, trip.startLat, trip.startLng, trip.waypoints])
+  }, [api, location, navigating, trip.id, trip.endLat, trip.endLng, trip.startLat, trip.startLng, trip.waypoints])
 
   return <div className="driver-navigation-map">
     <div ref={elementRef} className="driver-navigation-map-canvas" />

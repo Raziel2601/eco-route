@@ -143,6 +143,9 @@ function Overview({ data, userName, onView, onCreateRoute, onAssignTrip, onEditT
   const activeTrips = data.trips.filter((trip) => trip.status === 'in_progress').length
   const completedTrips = data.trips.filter((trip) => trip.status === 'completed').length
   const recentTrips = [...data.trips].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 4)
+  const [selectedTripId, setSelectedTripId] = useState(() => recentTrips[0]?.id ?? '')
+  const selectedTrip = data.trips.find((trip) => trip.id === selectedTripId) ?? recentTrips[0]
+  const selectedRoute = data.routes.find((route) => route.id === selectedTrip?.routeId)
 
   return <div className="dashboard-content">
     <div className="welcome-row"><div><p className="eyebrow">PANEL DE OPERACIÓN</p><h2>Hola, {userName}</h2><p className="muted">Consulta los datos que has agregado a tu espacio de trabajo.</p></div><div className="welcome-actions"><button className="button button-secondary" type="button" onClick={onAssignTrip} disabled={!data.routes.length}><Plus aria-hidden="true" />Asignar viaje</button><button className="button button-primary" type="button" onClick={onCreateRoute}><Plus aria-hidden="true" />Crear recorrido</button></div></div>
@@ -155,12 +158,12 @@ function Overview({ data, userName, onView, onCreateRoute, onAssignTrip, onEditT
       <Metric icon={CalendarDays} label="Viajes registrados" value={data.trips.length} tone="blue" />
     </div>
     <div className="dashboard-grid overview-grid">
-      <section className="map-panel overview-map-panel"><div className="map-toolbar"><div className="map-title"><Map aria-hidden="true" /><strong>Mapa de recorridos</strong></div><button className="text-button" type="button" onClick={() => onView('routes')}>Abrir mapa <ArrowRight aria-hidden="true" /></button></div><InteractiveMap routes={data.routes} /></section>
+      <section className="map-panel overview-map-panel"><div className="map-toolbar"><div className="map-title"><Map aria-hidden="true" /><strong>Mapa de recorridos</strong>{selectedRoute && <small>{selectedRoute.name} · {tripNames[selectedTrip?.status ?? ''] ?? ''}</small>}</div><button className="text-button" type="button" onClick={() => onView('routes')}>Abrir mapa <ArrowRight aria-hidden="true" /></button></div><InteractiveMap routes={data.routes} selectedRouteId={selectedTrip?.routeId} /></section>
       <section className="activity-card"><div className="section-heading"><div><h3>Viajes recientes</h3><p>Registros de tu operación</p></div><button className="text-button" type="button" onClick={() => onView('inspections')}>Ver todos <ArrowRight aria-hidden="true" /></button></div>
         {recentTrips.length ? <div className="activity-list">{recentTrips.map((trip) => {
           const route = data.routes.find((item) => item.id === trip.routeId)
           const statusTone = trip.status === 'in_progress' ? 'green' : trip.status === 'paused' ? 'amber' : trip.status === 'completed' ? 'blue' : 'muted'
-          return <button className="activity-item activity-button" type="button" key={trip.id} onClick={() => onEditTrip(trip)}><span className={`activity-icon ${statusTone}`}><Activity aria-hidden="true" /></span><span><strong>{route?.name ?? 'Recorrido sin nombre'}</strong><small>{tripNames[trip.status] ?? trip.status}</small></span><time dateTime={trip.createdAt}>{new Date(trip.createdAt).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })}</time></button>
+          return <button className="activity-item activity-button" type="button" key={trip.id} aria-pressed={selectedTrip?.id === trip.id} onClick={() => setSelectedTripId(trip.id)}><span className={`activity-icon ${statusTone}`}><Activity aria-hidden="true" /></span><span><strong>{route?.name ?? 'Recorrido sin nombre'}</strong><small>{tripNames[trip.status] ?? trip.status}</small></span><time dateTime={trip.createdAt}>{new Date(trip.createdAt).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })}</time></button>
         })}</div> : <div className="empty-state compact-empty"><Clock3 aria-hidden="true" /><strong>Aún no hay actividad</strong><span>Los viajes aparecerán aquí cuando los asignes.</span></div>}
       </section>
     </div>

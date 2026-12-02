@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { KeyRound, Mail, Route as RouteIcon, Truck, UserRound, X } from 'lucide-react'
 import { deleteRecord, saveDriver, saveRoute, saveTrip, saveVehicle } from '@/app/actions/operations'
-import type { Driver, OperationsData, Route, Trip, Vehicle } from '@/lib/operations-types'
+import type { Driver, OperationsData, Route, RouteWaypoint, Trip, Vehicle } from '@/lib/operations-types'
 import { GooglePlaceSearch, type SelectedPlace } from '@/components/google-place-search'
 import { GoogleRoutePreview } from '@/components/google-route-preview'
 
@@ -53,11 +53,27 @@ export function OperationDialog({ kind, data, onClose, onSaved, onNotice, driver
     lat: route?.endLat ?? null,
     lng: route?.endLng ?? null,
   }))
+  const [waypoints, setWaypoints] = useState<RouteWaypoint[]>(() => route?.waypoints ?? [])
   const editing = Boolean(driver || vehicle || route || trip)
 
   useEffect(() => {
     if (dialogRef.current && !dialogRef.current.open) dialogRef.current.showModal()
   }, [])
+
+  useEffect(() => {
+    if (kind !== 'route') return
+    setStartLocation({ address: route?.startAddress ?? '', lat: route?.startLat ?? null, lng: route?.startLng ?? null })
+    setEndLocation({ address: route?.endAddress ?? '', lat: route?.endLat ?? null, lng: route?.endLng ?? null })
+    setWaypoints(route?.waypoints ?? [])
+  }, [kind, route])
+
+  function addWaypoint(place: SelectedPlace | null) {
+    if (!place) return
+    setWaypoints((current) => current.length >= 100 ? current : [
+      ...current,
+      { id: crypto.randomUUID(), label: place.address || `Parada ${current.length + 1}`, lat: place.lat, lng: place.lng },
+    ])
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -111,7 +127,7 @@ export function OperationDialog({ kind, data, onClose, onSaved, onNotice, driver
           startLng: startLocation.lng,
           endLat: endLocation.lat,
           endLng: endLocation.lng,
-          waypoints: route?.waypoints ?? [],
+          waypoints,
         })
       } else {
         const result = await saveTrip({
@@ -209,7 +225,7 @@ export function OperationDialog({ kind, data, onClose, onSaved, onNotice, driver
           <label className="field-label" htmlFor="vehicle-name">Nombre o modelo<input id="vehicle-name" name="name" required maxLength={120} defaultValue={vehicle?.name ?? ''} /></label>
           <div className="form-pair">
             <label className="field-label" htmlFor="vehicle-status">Estado<select id="vehicle-status" name="status" defaultValue={vehicle?.status ?? 'available'}><option value="available">Disponible</option><option value="on-route">En recorrido</option><option value="maintenance">Mantenimiento</option></select></label>
-            <label className="field-label" htmlFor="vehicle-battery">Batería, si aplica<input id="vehicle-battery" name="battery" type="number" min="0" max="100" step="1" defaultValue={vehicle?.battery ?? ''} /></label>
+            <label className="field-label" htmlFor="vehicle-battery">Nivel de carga de batería (%)<input id="vehicle-battery" name="battery" type="number" min="0" max="100" step="1" placeholder="Sin registro" aria-describedby="vehicle-battery-hint" defaultValue={vehicle?.battery ?? ''} /><small id="vehicle-battery-hint" className="field-hint">Opcional; registra la carga restante de unidades eléctricas.</small></label>
           </div>
         </>}
         {kind === 'route' && <>
@@ -222,8 +238,15 @@ export function OperationDialog({ kind, data, onClose, onSaved, onNotice, driver
           <input type="hidden" name="endAddress" value={endLocation.address} />
           <input type="hidden" name="endLat" value={endLocation.lat ?? ''} />
           <input type="hidden" name="endLng" value={endLocation.lng ?? ''} />
+          <div className="route-waypoints-editor">
+            <div className="route-waypoints-heading"><span className="field-label-text">Paradas intermedias</span><small>{waypoints.length}/100</small></div>
+            {waypoints.length > 0
+              ? <ul className="waypoint-list" aria-label="Paradas del recorrido">{waypoints.map((waypoint, index) => <li key={waypoint.id}><span><strong>{waypoint.label || `Parada ${index + 1}`}</strong><small>Ubicación guardada en este recorrido</small></span><button className="icon-button" type="button" onClick={() => setWaypoints((current) => current.filter((item) => item.id !== waypoint.id))} aria-label={`Eliminar ${waypoint.label || `parada ${index + 1}`}`}><X aria-hidden="true" /></button></li>)}</ul>
+              : <p className="route-waypoints-empty">Este recorrido todavía no tiene paradas intermedias.</p>}
+            {waypoints.length < 100 && <GooglePlaceSearch label="Agregar parada" currentAddress="" onPlace={addWaypoint} />}
+          </div>
           <p className="form-hint">Busca y selecciona las ubicaciones para guardarlas en el recorrido.</p>
-          <GoogleRoutePreview start={startLocation} end={endLocation} />
+          <GoogleRoutePreview start={startLocation} end={endLocation} waypoints={waypoints} />
         </>}
         {kind === 'trip' && <>
           <label className="field-label" htmlFor="trip-route">Recorrido<select id="trip-route" name="routeId" required defaultValue={trip?.routeId ?? currentRoute?.id ?? ''} disabled={!data.routes.length}><option value="" disabled>Selecciona un recorrido</option>{data.routes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>

@@ -145,6 +145,13 @@
 .google-route-preview { position: relative; min-height: 180px; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; background: var(--muted); }
 .google-route-preview-map { width: 100%; height: 180px; }
 .google-route-preview > .place-search-error { position: absolute; inset: auto 10px 10px; padding: 8px 10px; border-radius: 7px; background: var(--card); }
+.route-waypoints-editor { display: flex; flex-direction: column; gap: 8px; }
+.route-waypoints-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.route-waypoints-heading small, .route-waypoints-empty { color: var(--muted-foreground); font-size: 10px; }
+.route-waypoints-empty { margin: 0; }
+.operation-form .waypoint-list { margin: 0; padding: 0 12px; border: 1px solid var(--border); border-radius: 9px; }
+.operation-form .waypoint-list li { padding: 9px 0; }
+.field-hint { color: var(--muted-foreground); font-size: 10px; font-weight: 400; line-height: 1.45; }
 .form-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .form-hint { margin: -2px 0 4px; color: var(--muted-foreground); font-size: 11px; line-height: 1.5; }
 .dialog-actions { display: flex; align-items: center; justify-content: flex-end; gap: 9px; margin-top: 4px; padding-top: 15px; border-top: 1px solid var(--border); }
@@ -168,6 +175,9 @@
 .legend-dot.green { color: #178a63; }
 .legend-dot.blue { color: #4d84bd; }
 .notification-popover .text-button { margin-top: 8px; }
+.activity-button { width: 100%; border: 0; background: transparent; color: inherit; text-align: left; }
+.activity-button:hover, .activity-button[aria-pressed="true"] { background: #f0f8f4; }
+.activity-button[aria-pressed="true"] { border-radius: 8px; }
 .profile-popover > div { display: flex; flex-direction: column; gap: 4px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
 .profile-popover strong { font-size: 12px; }
 .profile-popover small { color: var(--muted-foreground); font-size: 10px; }

@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from 'react'
 import { loadGoogleMaps } from '@/lib/google-maps'
 
 type Point = { lat: number | null; lng: number | null }
+type Waypoint = { id: string; label: string; lat: number; lng: number }
 
-export function GoogleRoutePreview({ start, end }: { start: Point; end: Point }) {
+export function GoogleRoutePreview({ start, end, waypoints = [] }: { start: Point; end: Point; waypoints?: Waypoint[] }) {
   const elementRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<google.maps.Map | null>(null)
   const markersRef = useRef<google.maps.Marker[]>([])
@@ -47,20 +48,27 @@ export function GoogleRoutePreview({ start, end }: { start: Point; end: Point })
 
     const startPoint = start.lat != null && start.lng != null ? { lat: start.lat, lng: start.lng } : null
     const endPoint = end.lat != null && end.lng != null ? { lat: end.lat, lng: end.lng } : null
-    if (startPoint) markersRef.current.push(new google.maps.Marker({ map, position: startPoint, title: 'Punto de partida', label: 'A' }))
-    if (endPoint) markersRef.current.push(new google.maps.Marker({ map, position: endPoint, title: 'Destino', label: 'D' }))
+    const points = [
+      ...(startPoint ? [{ point: startPoint, title: 'Punto de partida', label: 'A' }] : []),
+      ...waypoints.map((waypoint, index) => ({
+        point: { lat: waypoint.lat, lng: waypoint.lng },
+        title: waypoint.label || `Parada ${index + 1}`,
+        label: String(index + 1),
+      })),
+      ...(endPoint ? [{ point: endPoint, title: 'Destino', label: 'D' }] : []),
+    ]
+    markersRef.current = points.map(({ point, title, label }) => new google.maps.Marker({ map, position: point, title, label }))
 
-    if (startPoint && endPoint) {
-      lineRef.current = new google.maps.Polyline({ map, path: [startPoint, endPoint], strokeColor: '#087c5a', strokeOpacity: 0.8, strokeWeight: 4 })
+    if (points.length > 1) {
+      lineRef.current = new google.maps.Polyline({ map, path: points.map(({ point }) => point), strokeColor: '#087c5a', strokeOpacity: 0.8, strokeWeight: 4 })
       const bounds = new google.maps.LatLngBounds()
-      bounds.extend(startPoint)
-      bounds.extend(endPoint)
+      points.forEach(({ point }) => bounds.extend(point))
       map.fitBounds(bounds, 36)
-    } else if (startPoint ?? endPoint) {
-      map.setCenter(startPoint ?? endPoint!)
+    } else if (points[0]) {
+      map.setCenter(points[0].point)
       map.setZoom(14)
     }
-  }, [ready, start.lat, start.lng, end.lat, end.lng])
+  }, [ready, start.lat, start.lng, end.lat, end.lng, waypoints])
 
   return <div className="google-route-preview" aria-label="Vista previa de ubicaciones del recorrido">
     <div ref={elementRef} className="google-route-preview-map" />
