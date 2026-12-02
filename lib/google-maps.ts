@@ -6,7 +6,7 @@ export function loadGoogleMaps() {
   const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY
   if (!apiKey) return Promise.reject(new Error('Google Maps no está configurado.'))
   if (typeof window === 'undefined') return Promise.reject(new Error('Google Maps solo está disponible en el navegador.'))
-  if (window.google) return Promise.resolve()
+  if (typeof window.google?.maps?.importLibrary === 'function') return Promise.resolve()
   if (googleMapsPromise) return googleMapsPromise
 
   googleMapsPromise = new Promise<void>((resolve, reject) => {
@@ -15,10 +15,10 @@ export function loadGoogleMaps() {
     script.async = true
     script.defer = true
     script.onload = () => {
-      if (window.google) resolve()
+      if (typeof window.google?.maps?.importLibrary === 'function') resolve()
       else {
         googleMapsPromise = null
-        reject(new Error('Google Maps no respondió correctamente. Revisa la clave y la configuración del proyecto.'))
+        reject(new Error('Google Maps cargó sin habilitar la carga de bibliotecas. Revisa la configuración del API.'))
       }
     }
     script.onerror = () => {
