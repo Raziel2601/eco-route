@@ -33,6 +33,7 @@ export function DriverNavigationMap({ trip, navigating }: { trip: DriverTrip; na
   const gpsZoomSetRef = useRef(false)
   const nextWaypointIndexRef = useRef(0)
   const routeSignatureRef = useRef('')
+  const navigationPhaseRef = useRef<string | null>(null)
   const requestIdRef = useRef(0)
   const watchIdRef = useRef<number | null>(null)
   const [api, setApi] = useState<NavigationApi | null>(null)
@@ -170,10 +171,16 @@ export function DriverNavigationMap({ trip, navigating }: { trip: DriverTrip; na
       lastRouteOriginRef.current = null
       lastRouteRefreshAtRef.current = 0
       nextWaypointIndexRef.current = 0
+      navigationPhaseRef.current = null
     }
     const origin = location ?? { lat: trip.startLat, lng: trip.startLng }
+    const startPoint = { lat: trip.startLat, lng: trip.startLng }
+    const mustReachStart = Boolean(navigating && location && distanceMeters(location, startPoint) > 120)
+    const navigationPhase = `${navigating ? 'active' : 'preview'}:${mustReachStart ? 'to-start' : 'to-destination'}`
+    const phaseChanged = navigationPhaseRef.current !== navigationPhase
+    navigationPhaseRef.current = navigationPhase
     const previousOrigin = lastRouteOriginRef.current
-    if (previousOrigin) {
+    if (previousOrigin && !phaseChanged) {
       if (!navigating || !location) return
       const movedMeters = distanceMeters(previousOrigin, origin)
       const elapsedMs = Date.now() - lastRouteRefreshAtRef.current
@@ -184,10 +191,14 @@ export function DriverNavigationMap({ trip, navigating }: { trip: DriverTrip; na
     if (navigating && location) lastRouteRefreshAtRef.current = Date.now()
     const requestId = ++requestIdRef.current
     setRouteLoading(true)
+    const remainingWaypoints: Point[] = []
+    if (mustReachStart) remainingWaypoints.push(startPoint)
+    remainingWaypoints.push(...trip.waypoints.slice(navigating && location ? nextWaypointIndexRef.current : 0))
+    setInstruction(mustReachStart ? `Dirígete al punto de partida: ${trip.startAddress}` : 'Calculando indicaciones al destino…')
     api.Route.computeRoutes({
       origin,
       destination: { lat: trip.endLat, lng: trip.endLng },
-      intermediates: trip.waypoints.slice(navigating && location ? nextWaypointIndexRef.current : 0).map((point) => ({
+      intermediates: remainingWaypoints.map((point) => ({
         location: { lat: point.lat, lng: point.lng },
       })),
       travelMode: 'DRIVING',
