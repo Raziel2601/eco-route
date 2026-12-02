@@ -3,12 +3,18 @@ import 'server-only'
 import { db } from '@/lib/db'
 import { drivers, routes, trips, vehicles } from '@/lib/db/schema'
 import { and, desc, eq } from 'drizzle-orm'
+import type { RouteWaypoint } from '@/lib/operations-types'
 
 export type DriverTrip = {
   id: string
   routeName: string
   startAddress: string
+  startLat: number
+  startLng: number
   endAddress: string
+  endLat: number
+  endLng: number
+  waypoints: RouteWaypoint[]
   vehicleName: string | null
   scheduledAt: string | null
   status: string
@@ -34,7 +40,12 @@ export async function getDriverPortalData(authUserId: string): Promise<DriverPor
       id: trips.id,
       routeName: routes.name,
       startAddress: routes.startAddress,
+      startLat: routes.startLat,
+      startLng: routes.startLng,
       endAddress: routes.endAddress,
+      endLat: routes.endLat,
+      endLng: routes.endLng,
+      waypoints: routes.waypoints,
       vehicleCode: vehicles.code,
       vehicleModel: vehicles.name,
       scheduledAt: trips.scheduledAt,
@@ -53,7 +64,12 @@ export async function getDriverPortalData(authUserId: string): Promise<DriverPor
       id: trip.id,
       routeName: trip.routeName,
       startAddress: trip.startAddress,
+      startLat: trip.startLat,
+      startLng: trip.startLng,
       endAddress: trip.endAddress,
+      endLat: trip.endLat,
+      endLng: trip.endLng,
+      waypoints: trip.waypoints,
       vehicleName: trip.vehicleCode && trip.vehicleModel ? `${trip.vehicleCode} · ${trip.vehicleModel}` : null,
       scheduledAt: trip.scheduledAt?.toISOString() ?? null,
       status: trip.status,

@@ -2,10 +2,11 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, CalendarDays, CheckCircle2, Clock3, LogOut, MapPin, Pause, Play, Route, Truck } from 'lucide-react'
+import { ArrowRight, CalendarDays, CheckCircle2, Clock3, LogOut, MapPin, Navigation, Pause, Play, Route, Truck } from 'lucide-react'
 import { updateAssignedTripStatus } from '@/app/actions/driver'
 import { authClient } from '@/lib/auth-client'
 import type { DriverPortalData } from '@/lib/driver-data'
+import { DriverNavigationMap } from '@/components/driver-navigation-map'
 
 const statusLabel: Record<string, string> = {
   planned: 'Programado',
@@ -16,6 +17,11 @@ const statusLabel: Record<string, string> = {
 
 export function DriverPortal({ data }: { data: DriverPortalData }) {
   const router = useRouter()
+  const [selectedTripId, setSelectedTripId] = useState(() => (
+    data.trips.find((trip) => trip.status === 'in_progress' || trip.status === 'paused')?.id
+    ?? data.trips.find((trip) => trip.status === 'planned')?.id
+    ?? ''
+  ))
   const [pendingId, setPendingId] = useState<string | null>(null)
   const [error, setError] = useState('')
 
@@ -39,6 +45,9 @@ export function DriverPortal({ data }: { data: DriverPortalData }) {
   }
 
   const activeTrip = data.trips.find((trip) => trip.status === 'in_progress' || trip.status === 'paused')
+  const selectedTrip = data.trips.find((trip) => trip.id === selectedTripId && trip.status !== 'completed')
+    ?? activeTrip
+    ?? data.trips.find((trip) => trip.status === 'planned')
 
   return <main className="driver-portal">
     <header className="driver-portal-header">
@@ -56,10 +65,22 @@ export function DriverPortal({ data }: { data: DriverPortalData }) {
         </div>
         {activeTrip && <div className="active-trip-notice"><Clock3 aria-hidden="true" /><span>Viaje {activeTrip.status === 'paused' ? 'en pausa' : 'en curso'}: <strong>{activeTrip.routeName}</strong></span></div>}
       </section>
+      {selectedTrip && <section className="driver-navigation" aria-labelledby="driver-navigation-title">
+        <div className="driver-navigation-heading">
+          <div><p className="eyebrow">VIAJE SELECCIONADO</p><h2 id="driver-navigation-title">{selectedTrip.routeName}</h2><p>{selectedTrip.startAddress} → {selectedTrip.endAddress}</p></div>
+          <span className={`driver-trip-status ${selectedTrip.status}`}>{statusLabel[selectedTrip.status] ?? selectedTrip.status}</span>
+        </div>
+        <DriverNavigationMap trip={selectedTrip} navigating={selectedTrip.status === 'in_progress'} />
+        <div className="driver-navigation-actions">
+          {selectedTrip.status === 'planned' && <button className="button button-primary" type="button" disabled={pendingId === selectedTrip.id} onClick={() => changeStatus(selectedTrip.id, 'in_progress')}><Navigation aria-hidden="true" />{pendingId === selectedTrip.id ? 'Iniciando…' : 'Iniciar viaje y GPS'}</button>}
+          {selectedTrip.status === 'in_progress' && <><button className="button button-secondary" type="button" disabled={pendingId === selectedTrip.id} onClick={() => changeStatus(selectedTrip.id, 'paused')}><Pause aria-hidden="true" />Pausar viaje</button><button className="button button-primary" type="button" disabled={pendingId === selectedTrip.id} onClick={() => changeStatus(selectedTrip.id, 'completed')}><CheckCircle2 aria-hidden="true" />Finalizar viaje</button></>}
+          {selectedTrip.status === 'paused' && <><button className="button button-secondary" type="button" disabled={pendingId === selectedTrip.id} onClick={() => changeStatus(selectedTrip.id, 'in_progress')}><Play aria-hidden="true" />Reanudar GPS</button><button className="button button-primary" type="button" disabled={pendingId === selectedTrip.id} onClick={() => changeStatus(selectedTrip.id, 'completed')}><CheckCircle2 aria-hidden="true" />Finalizar viaje</button></>}
+        </div>
+      </section>}
       <section className="driver-assignments" aria-labelledby="driver-assignments-title">
         <div className="driver-section-heading"><div><p className="eyebrow">TU OPERACIÓN</p><h2 id="driver-assignments-title">Mis viajes</h2></div><span>{data.trips.length} total</span></div>
         {error && <p className="inline-error" role="alert">{error}</p>}
-        {data.trips.length ? <div className="driver-assignment-list">{data.trips.map((trip) => <article className="driver-assignment-card" key={trip.id}>
+        {data.trips.length ? <div className="driver-assignment-list">{data.trips.map((trip) => <article className={`driver-assignment-card ${selectedTrip?.id === trip.id ? 'selected' : ''}`} key={trip.id}>
           <div className={`driver-assignment-icon ${trip.status === 'completed' ? 'completed' : ''}`}><Route aria-hidden="true" /></div>
           <div className="driver-assignment-main">
             <div className="driver-assignment-title"><h3>{trip.routeName}</h3><span className={`driver-trip-status ${trip.status}`}>{statusLabel[trip.status] ?? trip.status}</span></div>
@@ -70,6 +91,7 @@ export function DriverPortal({ data }: { data: DriverPortalData }) {
             </div>
           </div>
           {trip.status !== 'completed' && <div className="driver-assignment-actions">
+            <button className="button button-outline button-small" type="button" aria-pressed={selectedTrip?.id === trip.id} onClick={() => setSelectedTripId(trip.id)}><Navigation aria-hidden="true" />Ver navegación</button>
             {trip.status === 'planned' && <button className="button button-primary button-small" type="button" disabled={pendingId === trip.id} onClick={() => changeStatus(trip.id, 'in_progress')}><Play aria-hidden="true" />{pendingId === trip.id ? 'Guardando…' : 'Iniciar viaje'}</button>}
             {trip.status === 'in_progress' && <><button className="button button-secondary button-small" type="button" disabled={pendingId === trip.id} onClick={() => changeStatus(trip.id, 'paused')}><Pause aria-hidden="true" />Pausar</button><button className="button button-primary button-small" type="button" disabled={pendingId === trip.id} onClick={() => changeStatus(trip.id, 'completed')}><CheckCircle2 aria-hidden="true" />Finalizar</button></>}
             {trip.status === 'paused' && <><button className="button button-secondary button-small" type="button" disabled={pendingId === trip.id} onClick={() => changeStatus(trip.id, 'in_progress')}><Play aria-hidden="true" />Reanudar</button><button className="button button-primary button-small" type="button" disabled={pendingId === trip.id} onClick={() => changeStatus(trip.id, 'completed')}><CheckCircle2 aria-hidden="true" />Finalizar</button></>}

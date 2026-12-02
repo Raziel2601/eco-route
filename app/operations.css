@@ -135,6 +135,16 @@
 .operation-form .field-label { color: var(--foreground); font-size: 12px; }
 .operation-form input::placeholder { color: var(--muted-foreground); }
 .operation-form input:read-only { background: var(--muted); color: var(--muted-foreground); }
+.google-place-field { display: flex; flex-direction: column; gap: 7px; }
+.field-label-text { color: var(--foreground); font-size: 12px; font-weight: 700; }
+.google-place-host { min-height: 46px; overflow: visible; border: 1px solid var(--input); border-radius: 8px; background: var(--card); }
+.google-place-host:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 20%, transparent); }
+.google-place-autocomplete { display: block; width: 100%; --gmpx-color-surface: var(--card); --gmpx-color-on-surface: var(--foreground); }
+.selected-place, .place-search-error { color: var(--muted-foreground); font-size: 10px; line-height: 1.5; }
+.place-search-error { color: #922f2c; }
+.google-route-preview { position: relative; min-height: 180px; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; background: var(--muted); }
+.google-route-preview-map { width: 100%; height: 180px; }
+.google-route-preview > .place-search-error { position: absolute; inset: auto 10px 10px; padding: 8px 10px; border-radius: 7px; background: var(--card); }
 .form-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .form-hint { margin: -2px 0 4px; color: var(--muted-foreground); font-size: 11px; line-height: 1.5; }
 .dialog-actions { display: flex; align-items: center; justify-content: flex-end; gap: 9px; margin-top: 4px; padding-top: 15px; border-top: 1px solid var(--border); }
@@ -301,6 +311,24 @@
 .driver-empty-state h3 { margin: 14px 0 5px; font-size: 14px; }
 .driver-empty-state p { max-width: 300px; margin: 0; color: #71827d; font-size: 11px; line-height: 1.6; }
 .driver-portal-footer { margin: 18px 0 0; color: #85938e; font-size: 10px; text-align: center; }
+.driver-navigation { overflow: hidden; margin-bottom: 20px; border: 1px solid #e0e9e5; border-radius: 14px; background: #fff; }
+.driver-navigation-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 20px; }
+.driver-navigation-heading h2 { margin: 0; font-size: 18px; }
+.driver-navigation-heading p { margin: 5px 0 0; color: #71827d; font-size: 11px; }
+.driver-navigation-map { position: relative; min-height: 320px; background: #e8efec; }
+.driver-navigation-map-canvas { width: 100%; height: 380px; }
+.driver-navigation-map-status { position: absolute; z-index: 1; top: 12px; left: 12px; max-width: min(440px, calc(100% - 24px)); padding: 9px 12px; border: 1px solid #e0e9e5; border-radius: 9px; background: #fff; color: #52665e; box-shadow: 0 3px 14px #143b2c18; font-size: 11px; line-height: 1.45; }
+.driver-navigation-map-status.error { color: #922f2c; }
+.driver-map-locate { position: absolute; z-index: 1; right: 12px; bottom: 58px; display: grid; width: 40px; height: 40px; place-items: center; border: 1px solid #e0e9e5; border-radius: 9px; background: #fff; color: #087c5a; box-shadow: 0 3px 14px #143b2c18; }
+.driver-map-locate svg { width: 18px; height: 18px; }
+.driver-navigation-instruction { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-top: 1px solid #e0e9e5; }
+.driver-navigation-instruction > svg { width: 20px; color: #087c5a; }
+.driver-navigation-instruction span { display: flex; flex-direction: column; gap: 4px; }
+.driver-navigation-instruction strong { font-size: 12px; }
+.driver-navigation-instruction small { color: #71827d; font-size: 10px; }
+.driver-navigation-privacy { margin: 0; padding: 0 18px 14px; color: #71827d; font-size: 10px; line-height: 1.5; }
+.driver-navigation-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 18px 16px; }
+.driver-assignment-card.selected { border-color: #83c9aa; background: #f5fbf8; }
 @media (max-width: 760px) {
   .credential-card { padding: 24px 20px; }
   .driver-portal-header { min-height: 60px; padding-inline: 16px; }
@@ -315,4 +343,8 @@
   .driver-assignment-icon { width: 35px; height: 35px; }
   .driver-assignment-title h3 { font-size: 12px; }
   .driver-assignment-actions { grid-column: 2; justify-content: flex-start; }
+  .driver-navigation-heading { padding: 15px; }
+  .driver-navigation-map-canvas { height: 330px; }
+  .driver-navigation-actions { padding: 0 14px 14px; }
+  .driver-navigation-actions .button { flex: 1 1 130px; }
 }

@@ -1,0 +1,197 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { LocateFixed, MapPin } from 'lucide-react'
+import { loadGoogleMaps } from '@/lib/google-maps'
+import type { DriverTrip } from '@/lib/driver-data'
+
+type Point = google.maps.LatLngLiteral
+type NavigationApi = { map: google.maps.Map; Route: typeof google.maps.routes.Route }
+
+function distanceMeters(a: Point, b: Point) {
+  const radians = (degrees: number) => degrees * Math.PI / 180
+  const latitudeDelta = radians(b.lat - a.lat)
+  const longitudeDelta = radians(b.lng - a.lng)
+  const value = Math.sin(latitudeDelta / 2) ** 2
+    + Math.cos(radians(a.lat)) * Math.cos(radians(b.lat)) * Math.sin(longitudeDelta / 2) ** 2
+  return 6371000 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value))
+}
+
+function readableInstruction(value: string) {
+  return value.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
+export function DriverNavigationMap({ trip, navigating }: { trip: DriverTrip; navigating: boolean }) {
+  const elementRef = useRef<HTMLDivElement>(null)
+  const apiRef = useRef<NavigationApi | null>(null)
+  const positionMarkerRef = useRef<google.maps.Marker | null>(null)
+  const routeMarkersRef = useRef<google.maps.Marker[]>([])
+  const polylinesRef = useRef<google.maps.Polyline[]>([])
+  const lastRouteOriginRef = useRef<Point | null>(null)
+  const routeSignatureRef = useRef('')
+  const gpsRouteUpdatedRef = useRef(false)
+  const requestIdRef = useRef(0)
+  const [api, setApi] = useState<NavigationApi | null>(null)
+  const [location, setLocation] = useState<Point | null>(null)
+  const [locationMessage, setLocationMessage] = useState('')
+  const [mapError, setMapError] = useState('')
+  const [instruction, setInstruction] = useState('')
+  const [routeSummary, setRouteSummary] = useState('')
+  const [routeLoading, setRouteLoading] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    loadGoogleMaps()
+      .then(async () => {
+        const [{ Map, Marker }, { Route }] = await Promise.all([
+          google.maps.importLibrary('maps'),
+          google.maps.importLibrary('routes'),
+        ])
+        if (!active || !elementRef.current) return
+        const map = new Map(elementRef.current, {
+          center: { lat: trip.startLat, lng: trip.startLng },
+          zoom: 14,
+          mapTypeControl: false,
+          streetViewControl: false,
+          fullscreenControl: false,
+        })
+        apiRef.current = { map, Route }
+        setApi({ map, Route })
+        setMapError('')
+        positionMarkerRef.current = new Marker({ map: null, position: { lat: trip.startLat, lng: trip.startLng }, title: 'Tu ubicación', label: 'Tú' })
+      })
+      .catch((cause: unknown) => {
+        if (active) setMapError(cause instanceof Error ? cause.message : 'No se pudo cargar Google Maps.')
+      })
+
+    return () => {
+      active = false
+      requestIdRef.current += 1
+      positionMarkerRef.current?.setMap(null)
+      routeMarkersRef.current.forEach((marker) => marker.setMap(null))
+      polylinesRef.current.forEach((polyline) => polyline.setMap(null))
+    }
+  }, [trip.startLat, trip.startLng])
+
+  useEffect(() => {
+    if (!api) return
+    routeMarkersRef.current.forEach((marker) => marker.setMap(null))
+    routeMarkersRef.current = [
+      new google.maps.Marker({ map: api.map, position: { lat: trip.startLat, lng: trip.startLng }, title: `Partida: ${trip.startAddress}`, label: 'A' }),
+      ...trip.waypoints.map((point, index) => new google.maps.Marker({ map: api.map, position: { lat: point.lat, lng: point.lng }, title: point.label || `Parada ${index + 1}`, label: `${index + 1}` })),
+      new google.maps.Marker({ map: api.map, position: { lat: trip.endLat, lng: trip.endLng }, title: `Destino: ${trip.endAddress}`, label: 'D' }),
+    ]
+    api.map.setZoom(14)
+  }, [api, trip.endAddress, trip.endLat, trip.endLng, trip.startAddress, trip.startLat, trip.startLng, trip.waypoints])
+
+  useEffect(() => {
+    if (!navigating) {
+      setLocationMessage('Inicia el viaje para habilitar el seguimiento GPS en este dispositivo.')
+      return
+    }
+    if (!navigator.geolocation) {
+      setLocationMessage('Este navegador no permite obtener la ubicación GPS.')
+      return
+    }
+    setLocationMessage('Esperando permiso y señal GPS…')
+    const watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        const next = { lat: position.coords.latitude, lng: position.coords.longitude }
+        setLocation(next)
+        setLocationMessage('Ubicación GPS activa. Mantén esta pantalla abierta durante el recorrido.')
+        if (apiRef.current) {
+          if (positionMarkerRef.current) {
+            positionMarkerRef.current.setPosition(next)
+            positionMarkerRef.current.setMap(apiRef.current.map)
+          }
+          apiRef.current.map.panTo(next)
+          apiRef.current.map.setZoom(16)
+        }
+      },
+      (error) => {
+        const message = error.code === error.PERMISSION_DENIED
+          ? 'No se autorizó el GPS. Habilita el acceso a la ubicación en tu navegador para seguir el recorrido.'
+          : error.code === error.TIMEOUT
+            ? 'La señal GPS tardó demasiado. Comprueba la ubicación del dispositivo.'
+            : 'No se pudo obtener la ubicación actual.'
+        setLocationMessage(message)
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
+    )
+    return () => navigator.geolocation.clearWatch(watchId)
+  }, [api, navigating])
+
+  useEffect(() => {
+    if (!api) return
+    const routeSignature = `${trip.id}:${trip.startLat},${trip.startLng}:${trip.endLat},${trip.endLng}:${trip.waypoints.map((point) => `${point.lat},${point.lng}`).join(';')}`
+    if (routeSignatureRef.current !== routeSignature) {
+      routeSignatureRef.current = routeSignature
+      lastRouteOriginRef.current = null
+      gpsRouteUpdatedRef.current = false
+    }
+    const origin = location ?? { lat: trip.startLat, lng: trip.startLng }
+    const previousOrigin = lastRouteOriginRef.current
+    if (previousOrigin) {
+      if (!navigating || !location || gpsRouteUpdatedRef.current || distanceMeters(previousOrigin, origin) < 300) return
+      gpsRouteUpdatedRef.current = true
+    }
+
+    lastRouteOriginRef.current = origin
+    const requestId = ++requestIdRef.current
+    setRouteLoading(true)
+    api.Route.computeRoutes({
+      origin,
+      destination: { lat: trip.endLat, lng: trip.endLng },
+      intermediates: trip.waypoints.map((point) => ({
+        location: { latLng: { latitude: point.lat, longitude: point.lng } },
+      })),
+      travelMode: 'DRIVING',
+      fields: ['path', 'legs', 'durationMillis', 'distanceMeters'],
+    }).then(({ routes }) => {
+      if (requestId !== requestIdRef.current) return
+      polylinesRef.current.forEach((polyline) => polyline.setMap(null))
+      const route = routes?.[0]
+      if (!route) {
+        setMapError('Google Maps no encontró una ruta para este viaje.')
+        setInstruction('')
+        setRouteSummary('')
+        return
+      }
+      setMapError('')
+      polylinesRef.current = route.createPolylines()
+      polylinesRef.current.forEach((polyline) => polyline.setMap(api.map))
+      if (navigating) {
+        api.map.panTo(origin)
+        api.map.setZoom(16)
+      } else if (route.path?.length) {
+        const bounds = new google.maps.LatLngBounds()
+        route.path.forEach((point) => bounds.extend(point))
+        api.map.fitBounds(bounds, 40)
+      }
+      const nextInstruction = route.legs?.flatMap((leg) => leg.steps ?? [])
+        .map((step) => step.navigationInstruction?.instructions)
+        .find((value): value is string => Boolean(value))
+      setInstruction(nextInstruction ? readableInstruction(nextInstruction) : 'Sigue la ruta marcada en el mapa.')
+      const kilometers = route.distanceMeters == null ? '' : `${(route.distanceMeters / 1000).toFixed(1)} km`
+      const minutes = route.durationMillis == null ? '' : `${Math.max(1, Math.round(route.durationMillis / 60000))} min`
+      setRouteSummary([kilometers, minutes].filter(Boolean).join(' · '))
+    }).catch(() => {
+      if (requestId === requestIdRef.current) {
+        setMapError('No se pudo calcular la ruta. Verifica que Routes API esté habilitada para Google Maps.')
+      }
+    }).finally(() => {
+      if (requestId === requestIdRef.current) setRouteLoading(false)
+    })
+  }, [api, location, navigating, trip.endLat, trip.endLng, trip.startLat, trip.startLng, trip.waypoints])
+
+  return <div className="driver-navigation-map">
+    <div ref={elementRef} className="driver-navigation-map-canvas" />
+    {(locationMessage || mapError) && <p className={`driver-navigation-map-status ${mapError ? 'error' : ''}`} role={mapError ? 'alert' : 'status'}>{mapError || locationMessage}</p>}
+    {location && api && <button className="driver-map-locate" type="button" onClick={() => api.map.panTo(location)} aria-label="Centrar mapa en mi ubicación"><LocateFixed aria-hidden="true" /></button>}
+    <div className="driver-navigation-instruction">
+      <MapPin aria-hidden="true" />
+      <span><strong>{routeLoading ? 'Calculando ruta…' : instruction || 'Preparando indicaciones…'}</strong><small>{routeSummary || 'Ruta al destino del viaje'}</small></span>
+    </div>
+    <p className="driver-navigation-privacy">Tu ubicación se comparte con Google Maps para calcular la ruta; EcoRoute no la guarda.</p>
+  </div>
+}

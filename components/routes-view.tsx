@@ -81,7 +81,7 @@ export function RoutesView({ data, onCreateRoute, onAssignTrip, onEditRoute, onE
         <label className="route-picker-label">Recorrido<select aria-label="Seleccionar recorrido" value={selectedRoute?.id ?? ''} onChange={(event) => { setSelectedRouteId(event.target.value); setAddingWaypoint(false) }} disabled={!data.routes.length}><option value="" disabled>Selecciona un recorrido</option>{data.routes.map((route) => <option key={route.id} value={route.id}>{route.name}</option>)}</select></label>
       </div>
       <div className="route-map-tools">
-        <span className="map-edit-hint"><MapPin aria-hidden="true" />{addingWaypoint ? 'Haz clic en el mapa para colocar una parada' : 'Arrastra los marcadores para actualizar sus coordenadas'}</span>
+        <span className="map-edit-hint"><MapPin aria-hidden="true" />{addingWaypoint ? 'Haz clic en el mapa para colocar una parada' : 'Arrastra los marcadores para ajustar las ubicaciones'}</span>
         <div className="map-tool-actions">
           {selectedRoute && <button className="button button-secondary button-small" type="button" onClick={() => onEditRoute(selectedRoute)}><Pencil aria-hidden="true" />Editar recorrido</button>}
           {selectedRoute && <button className={`button button-small ${addingWaypoint ? 'button-secondary' : 'button-outline'}`} type="button" aria-pressed={addingWaypoint} onClick={() => setAddingWaypoint((value) => !value)} disabled={!addingWaypoint && selectedRoute.waypoints.length >= 100}><Plus aria-hidden="true" />{addingWaypoint ? 'Cancelar parada' : 'Agregar parada'}</button>}
@@ -89,12 +89,12 @@ export function RoutesView({ data, onCreateRoute, onAssignTrip, onEditRoute, onE
       </div>
       <RouteMap routes={data.routes} selectedRouteId={selectedRoute?.id} editable addWaypointMode={addingWaypoint} onAddWaypoint={addWaypoint} onMovePin={movePin} />
       {selectedRoute && <div className="route-summary">
-        <div><small>PARTIDA</small><strong>{selectedRoute.startAddress}</strong><span>{selectedRoute.startLat.toFixed(5)}, {selectedRoute.startLng.toFixed(5)}</span></div>
+        <div><small>PARTIDA</small><strong>{selectedRoute.startAddress}</strong></div>
         <div className="route-summary-line"><RouteIcon aria-hidden="true" /><span>{selectedRoute.waypoints.length} {selectedRoute.waypoints.length === 1 ? 'parada' : 'paradas'}</span></div>
-        <div><small>DESTINO</small><strong>{selectedRoute.endAddress}</strong><span>{selectedRoute.endLat.toFixed(5)}, {selectedRoute.endLng.toFixed(5)}</span></div>
+        <div><small>DESTINO</small><strong>{selectedRoute.endAddress}</strong></div>
         <button className="icon-button delete-route-button" type="button" onClick={() => onEditRoute(selectedRoute)} aria-label={`Editar ${selectedRoute.name}`}><Pencil aria-hidden="true" /></button>
       </div>}
-      {selectedRoute && selectedRoute.waypoints.length > 0 && <ul className="waypoint-list" aria-label="Paradas del recorrido">{selectedRoute.waypoints.map((waypoint, index) => <li key={waypoint.id}><span><strong>{waypoint.label || `Parada ${index + 1}`}</strong><small>{waypoint.lat.toFixed(5)}, {waypoint.lng.toFixed(5)}</small></span><button className="icon-button" type="button" onClick={() => removeWaypoint(waypoint.id)} aria-label={`Eliminar ${waypoint.label || `parada ${index + 1}`}`}><X aria-hidden="true" /></button></li>)}</ul>}
+      {selectedRoute && selectedRoute.waypoints.length > 0 && <ul className="waypoint-list" aria-label="Paradas del recorrido">{selectedRoute.waypoints.map((waypoint, index) => <li key={waypoint.id}><span><strong>{waypoint.label || `Parada ${index + 1}`}</strong><small>Ubicación de la parada</small></span><button className="icon-button" type="button" onClick={() => removeWaypoint(waypoint.id)} aria-label={`Eliminar ${waypoint.label || `parada ${index + 1}`}`}><X aria-hidden="true" /></button></li>)}</ul>}
     </section>
     <div className="section-heading routes-trips-heading"><div><h3>Viajes asignados</h3><p>{routeTrips.length} {routeTrips.length === 1 ? 'viaje' : 'viajes'} para este recorrido</p></div><button className="button button-secondary button-small" type="button" onClick={() => onAssignTrip(selectedRoute?.id)} disabled={!selectedRoute}><Plus aria-hidden="true" />Asignar viaje</button></div>
     {selectedRoute ? <TripsTable data={data} trips={routeTrips} onEdit={onEditTrip} onRefresh={onRefresh} /> : <div className="empty-state"><RouteIcon aria-hidden="true" /><strong>No hay una ruta seleccionada</strong><span>Crea un recorrido para configurar viajes.</span><button className="button button-primary" type="button" onClick={onCreateRoute}>Crear recorrido</button></div>}
